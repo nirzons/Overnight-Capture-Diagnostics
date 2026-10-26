@@ -29,13 +29,15 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
         public bool IsRunning => _isRunning;
 
         // Regex patterns with word-boundaries for switch channels
-        private static readonly Regex RegexVoltage = new Regex(@"\b(VOLTAGE|VOLTS|VOLT)\b|\bV\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RegexVoltage = new Regex(@"\b(VOLTAGE|VOLTS|VOLT)\b|\([Vv]\)|\[[Vv]\]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RegexCurrentMilliAmps = new Regex(@"\b(MILLIAMP|MILLIAMPS|MILLIAMPERE|MILLIAMPERES|MA)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RegexCurrentAmps = new Regex(@"\b(CURRENT|AMPERE|AMPERES|AMPS|AMP)\b|\bA\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RegexPower = new Regex(@"\b(POWER|WATTS|WATT)\b|\bW\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RegexCurrentAmps = new Regex(@"\b(CURRENT|AMPERE|AMPERES|AMPS|AMP)\b|\([Aa]\)|\[[Aa]\]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RegexPower = new Regex(@"\b(POWER|WATTS|WATT)\b|\([Ww]\)|\[[Ww]\]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RegexDewPoint = new Regex(@"\b(DEW\s*POINT|DEWPOINT)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex RegexDewHeater = new Regex(@"\b(DEW\s*HEATER|HEATER\w*|DEWHEATER|DEW\d*|PWM\w*|HEATING)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RegexDewHeater = new Regex(@"\b(DEW\s*HEATER|HEATER\w*|DEWHEATER|DEW\s*[A-Z0-9]*|PWM\w*|HEATING)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RegexAutoDew = new Regex(@"\b(AUTO|MODE|AGGRESSIVENESS)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RegexTemperature = new Regex(@"\b(TEMP|TEMPERATURE)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex RegexInternalTemp = new Regex(@"\b(INTERNAL|MCU|BOX|PCB|ENCLOSURE|CHIP|CPU|BOARD)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex RegexHumidity = new Regex(@"\b(HUMIDITY|HUM)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public void Start(
@@ -55,6 +57,7 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                     return;
                 }
 
+                Reset();
                 _isRunning = true;
                 _pollingTimer = new Timer(PollCallback, null, TimeSpan.Zero, TimeSpan.FromSeconds(Math.Max(5, intervalSeconds)));
                 Logger.Info($"[OCD Telemetry] Started background telemetry monitor (Polling every {intervalSeconds}s).");
@@ -79,58 +82,105 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                 double? weatherTemp = null;
                 double? focuserTemp = null;
 
-                // 1. Poll ASCOM Switch / Powerbox (Primary Priority for Temperature)
+                // 1. Poll ASCOM Switch / Powerbox
                 try {
                     var switchInfo = _switchMediator?.GetInfo();
                     if (switchInfo != null && switchInfo.Connected) {
-                        var allSwitches = new List<ISwitch>();
-                        if (switchInfo.ReadonlySwitches != null) allSwitches.AddRange(switchInfo.ReadonlySwitches);
-                        if (switchInfo.WritableSwitches != null) allSwitches.AddRange(switchInfo.WritableSwitches);
+                        // 1a. Poll Readonly Switches (Telemetry Meters / Sensors)
+                        if (switchInfo.ReadonlySwitches != null) {
+                            ISwitch? totalCurrentSw = null;
+                            ISwitch? singleCurrentSw = null;
+                            var portCurrents = new List<double>();
 
-                        foreach (var sw in allSwitches) {
+                            foreach (var sw in switchInfo.ReadonlySwitches) {
+                                if (sw == null) continue;
+                                string name = sw.Name ?? string.Empty;
+                                string desc = sw.Description ?? string.Empty;
+                                string combined = $"{name} {desc}";
+                                double val = sw.Value;
+
+                                if (double.IsNaN(val) || double.IsInfinity(val)) continue;
+
+                                // Check Voltage
+                                if (!sample.Voltage.HasValue && RegexVoltage.IsMatch(combined) && !RegexPower.IsMatch(name) && !RegexCurrentAmps.IsMatch(name)) {
+                                    if (val > 0 && val < 50) {
+                                        sample.Voltage = val;
+                                        hasAnyData = true;
+                                    }
+                                }
+                                // Check Current (Identify Total vs Port Ammeters vs Single)
+                                else if (RegexCurrentAmps.IsMatch(combined) || RegexCurrentMilliAmps.IsMatch(combined)) {
+                                    double amps = RegexCurrentMilliAmps.IsMatch(combined) ? val / 1000.0 : val;
+                                    if (amps >= 0 && amps < 100) {
+                                        if (Regex.IsMatch(combined, @"\b(TOTAL|MAIN|INPUT|AGGREGATE)\b", RegexOptions.IgnoreCase)) {
+                                            totalCurrentSw = sw;
+                                        } else if (Regex.IsMatch(combined, @"\b(PORT|OUTLET|\d+)\b", RegexOptions.IgnoreCase)) {
+                                            portCurrents.Add(amps);
+                                        } else {
+                                            singleCurrentSw = sw;
+                                        }
+                                    }
+                                }
+                                // Check Power (Watts)
+                                else if (!sample.PowerWatts.HasValue && RegexPower.IsMatch(combined)) {
+                                    if (val >= 0 && val < 5000) {
+                                        sample.PowerWatts = val;
+                                        hasAnyData = true;
+                                    }
+                                }
+                                // Check Dew Point Sensor on Switch
+                                else if (!sample.DewPoint.HasValue && RegexDewPoint.IsMatch(combined)) {
+                                    if (val > -60 && val < 80) {
+                                        sample.DewPoint = val;
+                                        hasAnyData = true;
+                                    }
+                                }
+                                // Check External Switch Temperature (Highest Priority, excluding internal MCU/PCB temps)
+                                else if (!switchTemp.HasValue && RegexTemperature.IsMatch(combined) && !RegexInternalTemp.IsMatch(combined)) {
+                                    if (val > -60 && val < 80) {
+                                        switchTemp = val;
+                                        hasAnyData = true;
+                                    }
+                                }
+                                // Check Switch Humidity
+                                else if (!sample.Humidity.HasValue && RegexHumidity.IsMatch(combined)) {
+                                    if (val > 0 && val <= 100) {
+                                        sample.Humidity = val;
+                                        hasAnyData = true;
+                                    }
+                                }
+                            }
+
+                            // Resolve Aggregate Current: Prioritize Total > Sum of Ports > Single Current
+                            if (totalCurrentSw != null) {
+                                double val = totalCurrentSw.Value;
+                                sample.CurrentAmps = RegexCurrentMilliAmps.IsMatch($"{totalCurrentSw.Name} {totalCurrentSw.Description}") ? val / 1000.0 : val;
+                                hasAnyData = true;
+                            } else if (portCurrents.Count > 0) {
+                                sample.CurrentAmps = portCurrents.Sum();
+                                hasAnyData = true;
+                            } else if (singleCurrentSw != null) {
+                                double val = singleCurrentSw.Value;
+                                sample.CurrentAmps = RegexCurrentMilliAmps.IsMatch($"{singleCurrentSw.Name} {singleCurrentSw.Description}") ? val / 1000.0 : val;
+                                hasAnyData = true;
+                            }
+                        }
+
+                        // 1b. Poll Dew Heater Duty (Both Writable & Readonly, filtering out Auto-Dew mode toggles)
+                        var dewSwitches = new List<ISwitch>();
+                        if (switchInfo.WritableSwitches != null) dewSwitches.AddRange(switchInfo.WritableSwitches);
+                        if (switchInfo.ReadonlySwitches != null) dewSwitches.AddRange(switchInfo.ReadonlySwitches);
+
+                        foreach (var sw in dewSwitches) {
                             if (sw == null) continue;
                             string name = sw.Name ?? string.Empty;
                             string desc = sw.Description ?? string.Empty;
                             string combined = $"{name} {desc}";
-                            double val = sw.Value;
 
-                            if (double.IsNaN(val) || double.IsInfinity(val)) continue;
+                            if (RegexDewHeater.IsMatch(combined) && !RegexDewPoint.IsMatch(combined) && !RegexAutoDew.IsMatch(combined)) {
+                                double val = sw.Value;
+                                if (double.IsNaN(val) || double.IsInfinity(val)) continue;
 
-                            // Check Voltage
-                            if (!sample.Voltage.HasValue && RegexVoltage.IsMatch(combined) && !RegexPower.IsMatch(name) && !RegexCurrentAmps.IsMatch(name)) {
-                                if (val > 0 && val < 50) {
-                                    sample.Voltage = val;
-                                    hasAnyData = true;
-                                }
-                            }
-                            // Check Current (mA vs A)
-                            else if (!sample.CurrentAmps.HasValue && RegexCurrentMilliAmps.IsMatch(combined)) {
-                                if (val >= 0 && val < 100000) {
-                                    sample.CurrentAmps = val / 1000.0;
-                                    hasAnyData = true;
-                                }
-                            } else if (!sample.CurrentAmps.HasValue && RegexCurrentAmps.IsMatch(combined)) {
-                                if (val >= 0 && val < 100) {
-                                    sample.CurrentAmps = val;
-                                    hasAnyData = true;
-                                }
-                            }
-                            // Check Power
-                            else if (!sample.PowerWatts.HasValue && RegexPower.IsMatch(combined)) {
-                                if (val >= 0 && val < 5000) {
-                                    sample.PowerWatts = val;
-                                    hasAnyData = true;
-                                }
-                            }
-                            // Check Dew Point Sensor on Switch
-                            else if (!sample.DewPoint.HasValue && RegexDewPoint.IsMatch(combined)) {
-                                if (val > -60 && val < 80) {
-                                    sample.DewPoint = val;
-                                    hasAnyData = true;
-                                }
-                            }
-                            // Check Dew Heater Duty (PWM / Switch)
-                            else if (RegexDewHeater.IsMatch(combined) && !RegexDewPoint.IsMatch(combined)) {
                                 double dutyPct = val;
                                 if (sw is IWritableSwitch ws) {
                                     if (ws.Maximum <= 1.0) {
@@ -146,20 +196,6 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                                     ? Math.Max(sample.DewHeaterDuty.Value, dutyPct)
                                     : dutyPct;
                                 hasAnyData = true;
-                            }
-                            // Check Switch Temperature (Highest Priority)
-                            else if (!switchTemp.HasValue && RegexTemperature.IsMatch(combined)) {
-                                if (val > -60 && val < 80) {
-                                    switchTemp = val;
-                                    hasAnyData = true;
-                                }
-                            }
-                            // Check Switch Humidity
-                            else if (!sample.Humidity.HasValue && RegexHumidity.IsMatch(combined)) {
-                                if (val > 0 && val <= 100) {
-                                    sample.Humidity = val;
-                                    hasAnyData = true;
-                                }
                             }
                         }
                     }

@@ -473,6 +473,13 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Sequencer {
                     session.Equipment.SwitchName = sw.Name;
                 }
             }
+
+            var weather = WeatherDataMediator?.GetInfo();
+            if (weather != null && weather.Connected && !string.IsNullOrWhiteSpace(weather.Name)) {
+                if (string.IsNullOrWhiteSpace(session.Equipment.WeatherName) || session.Equipment.WeatherName == "Not Connected") {
+                    session.Equipment.WeatherName = weather.Name;
+                }
+            }
         }
 
         public override object Clone() {

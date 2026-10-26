@@ -174,10 +174,12 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                 if (pList.Any()) session.PeakPowerWatts = pList.Max();
 
                 // Derived Fallbacks if only one metric was available
-                if (session.TotalPowerConsumedAh == 0 && session.TotalPowerConsumedWh > 0 && session.AverageVoltage > 0) {
-                    session.TotalPowerConsumedAh = session.TotalPowerConsumedWh / session.AverageVoltage;
-                } else if (session.TotalPowerConsumedWh == 0 && session.TotalPowerConsumedAh > 0 && session.AverageVoltage > 0) {
-                    session.TotalPowerConsumedWh = session.TotalPowerConsumedAh * session.AverageVoltage;
+                if (session.TotalPowerConsumedAh == 0 && session.TotalPowerConsumedWh > 0) {
+                    double v = session.AverageVoltage > 0 ? session.AverageVoltage : 12.0;
+                    session.TotalPowerConsumedAh = session.TotalPowerConsumedWh / v;
+                } else if (session.TotalPowerConsumedWh == 0 && session.TotalPowerConsumedAh > 0) {
+                    double v = session.AverageVoltage > 0 ? session.AverageVoltage : 12.0;
+                    session.TotalPowerConsumedWh = session.TotalPowerConsumedAh * v;
                 }
 
                 // Merge environmental readings from telemetry into WeatherSamples

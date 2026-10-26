@@ -94,6 +94,12 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                     sb.AppendLine($"| **Mount** | {eq.MountName} | Guider: {eq.GuiderName} |");
                     sb.AppendLine($"| **Filter Wheel** | {eq.FilterWheelName} | Active Filters: {session.FiltersUsedFormatted} |");
                     sb.AppendLine($"| **Focuser** | {eq.FocuserName} | Thermal Slope: {session.ThermalFocusSlopeStepsPerDegree:F1} steps/°C |");
+                    if (!string.IsNullOrWhiteSpace(eq.SwitchName) && eq.SwitchName != "Not Connected") {
+                        sb.AppendLine($"| **Power Switch** | {eq.SwitchName} | Hardware Power & Switch Controller |");
+                    }
+                    if (!string.IsNullOrWhiteSpace(eq.WeatherName) && eq.WeatherName != "Not Connected") {
+                        sb.AppendLine($"| **Weather Station** | {eq.WeatherName} | Environmental Sensors & Observing Conditions |");
+                    }
                     sb.AppendLine();
                 }
             } else {
@@ -113,6 +119,12 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                 sb.AppendLine($"| **Mount** | {eq.MountName} | Guider: {eq.GuiderName} |");
                 sb.AppendLine($"| **Filter Wheel** | {eq.FilterWheelName} | Active Filters: {session.FiltersUsedFormatted} |");
                 sb.AppendLine($"| **Focuser** | {eq.FocuserName} | Thermal Slope: {session.ThermalFocusSlopeStepsPerDegree:F1} steps/°C |");
+                if (!string.IsNullOrWhiteSpace(eq.SwitchName) && eq.SwitchName != "Not Connected") {
+                    sb.AppendLine($"| **Power Switch** | {eq.SwitchName} | Hardware Power & Switch Controller |");
+                }
+                if (!string.IsNullOrWhiteSpace(eq.WeatherName) && eq.WeatherName != "Not Connected") {
+                    sb.AppendLine($"| **Weather Station** | {eq.WeatherName} | Environmental Sensors & Observing Conditions |");
+                }
                 sb.AppendLine();
             }
 
@@ -205,7 +217,7 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                 sb.AppendLine();
             }
 
-            if (session.WeatherSamples.Any()) {
+            if (session.HasEnvironmentalData) {
                 sb.AppendLine("### 🌡️ Environmental Diagnostics & Ambient Conditions");
                 sb.AppendLine("| Metric | Min | Max | Mean / Value | Status / Margin |");
                 sb.AppendLine("| :--- | :--- | :--- | :--- | :--- |");
@@ -227,6 +239,15 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
 
                 string envSvg = chartService.GenerateEnvironmentalSvg(session.WeatherSamples, session.SessionStart, session.SessionEnd);
                 if (!string.IsNullOrEmpty(envSvg)) {
+                    sb.AppendLine("<div align=\"center\">");
+                    sb.AppendLine(envSvg);
+                    sb.AppendLine("</div>");
+                    sb.AppendLine();
+                }
+            } else if (session.HasPowerData) {
+                string envSvg = chartService.GenerateEnvironmentalSvg(session.WeatherSamples, session.SessionStart, session.SessionEnd);
+                if (!string.IsNullOrEmpty(envSvg)) {
+                    sb.AppendLine("### ⚡ Power & Energy Profile");
                     sb.AppendLine("<div align=\"center\">");
                     sb.AppendLine(envSvg);
                     sb.AppendLine("</div>");

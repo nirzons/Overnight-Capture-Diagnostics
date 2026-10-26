@@ -74,6 +74,9 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Models {
         public double AverageVoltage { get; set; }
         public double AverageCurrentAmps { get; set; }
         public double PeakPowerWatts { get; set; }
+
+        public bool HasEnvironmentalData => WeatherSamples.Any(w => (!double.IsNaN(w.AmbientTemperature) && w.AmbientTemperature > -60 && w.AmbientTemperature < 80) || (!double.IsNaN(w.Humidity) && w.Humidity > 0 && w.Humidity <= 100));
+        public bool HasPowerData => TelemetrySamples.Any(s => s.PowerWatts.HasValue || s.CurrentAmps.HasValue || s.Voltage.HasValue) || TotalPowerConsumedWh > 0;
         public List<PlateSolveRecord> PlateSolves { get; set; } = new List<PlateSolveRecord>();
         public List<PolarAlignmentRecord> PolarAlignments { get; set; } = new List<PolarAlignmentRecord>();
         public List<AnomalyRecord> MasterAnomalies { get; set; } = new List<AnomalyRecord>();

@@ -5,6 +5,17 @@ All notable changes to the **Overnight Capture Diagnostics** plugin for N.I.N.A.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.6.6] - 2026-10-26
+
+### Fixed
+- **PegasusAstro Channel Naming & Ammeter Compatibility**: Refined switch telemetry regexes to eliminate false current matching on `Dew A` ports and port descriptions with the letter 'A' (`|\([Aa]\)|\[[Aa]\]` instead of bare `|\bA\b`).
+- **Aggregate Current Priority**: Added support for multi-ammeter power hubs (such as PegasusAstro Ultimate Powerbox and Pocket Powerbox), prioritizing aggregate `Total Current` over per-port ammeters (`Current 1-4`) and summing port ammeters when no aggregate channel is present.
+- **Auto-Dew Mode Isolation**: Prevented PegasusAstro binary `Auto Dew` toggle switches (`0/1`) from being misinterpreted as active 100% dew heater duty cycles.
+- **Internal MCU Temperature Guard**: Excluded internal controller enclosure/PCB temperatures (`INTERNAL`, `MCU`, `BOX`, `PCB`, `CPU`) from ambient temperature resolution, preventing false wide dew margins.
+- **Sensor / Actuator Separation**: Separated read-only telemetry meter gauges from writable relay controls in ASCOM switch polling, preventing 12V output toggles from corrupting voltage telemetry.
+- **Ghost Environmental Data Prevention**: Gated Environmental Diagnostics tables on whether valid ambient temperature/humidity measurements exist (`session.HasEnvironmentalData`), preventing unmonitored sensors from displaying `0.0°C` and `0%` placeholders.
+- **Weather Station Integration**: Added `WeatherDataMediator` querying to `PopulateEquipmentDetails` and rendered connected Weather Station and Power Switch details in both Markdown and HTML equipment profiles.
+
 ## [v1.0.6.5] - 2026-09-07
 
 ### Added

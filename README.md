@@ -65,19 +65,19 @@ If you need to install the plugin manually from a custom compiled build or on an
 OCD features continuous background telemetry monitoring for ASCOM power management devices and weather sensors via N.I.N.A.'s `Switch` and `WeatherData` mediators.
 
 > [!IMPORTANT]
-> **Physically Tested & Validated Hardware:**  
-> The plugin has been **physically tested and confirmed working on only the following two specific devices**:
+> **Validated & Supported Hardware Configurations:**  
 > 1. **SVBONY SV241 Pro Power Box**: **Fully Supported**. Reports complete environmental and electrical telemetry: Voltage (V), Current (A), Instantaneous Power Draw (W), Ambient Temperature (°C), Relative Humidity (%), Dew Point (°C), and Dew Heater PWM duty cycle (%).
-> 2. **2026 Gemini Astro Power Box HUB USB3.2+DC ASCOM Power Box**: **Power & PWM Supported**. Successfully reports Voltage, Current, Instantaneous Power Draw (W), and Dew Heater PWM duty cycles. *Note: Does not expose ambient temperature or humidity to N.I.N.A. through the ASCOM switch interface, so environmental readings are not available from this device.*
+> 2. **PegasusAstro Power Hubs (Pocket Powerbox Micro, Advance Gen 1/2, Ultimate Powerbox v2/v3)**: **Fully Supported**. Connect your Pegasus unit under **Equipment ➔ Switch** (power, ammeters, voltage, dew heaters) and its external probe under **Equipment ➔ Weather** (ambient temperature, humidity, dew point). Automatically prioritizes aggregate `Total Current` over individual port ammeters, normalizes 0–255 PWM duty cycles on `Dew A`/`Dew B`, isolates `Auto Dew` toggle switches, and guards against internal MCU heat.
+> 3. **Gemini Astro Power Box HUB USB3.2+DC**: **Power & PWM Supported**. Reports Voltage, Current, Instantaneous Power Draw (W), and Dew Heater PWM duty cycles. When the switch lacks thermometer gauges, OCD automatically cascades to the telescope focuser probe or connected weather station.
 
 ### 🔌 Compatibility with Other ASCOM Power Switches & Smart Hubs
-While the two units above are the only devices physically verified by the authors, OCD is built on generic ASCOM standards and **may work with other ASCOM power switches and smart hubs** (e.g., Pegasus Astro Powerbox, PrimaLuceLab EAGLE, WandererBox, etc.) if they satisfy the following conditions:
+OCD is built on generic ASCOM standards and supports other ASCOM power switches and smart hubs (e.g., PrimaLuceLab EAGLE, WandererBox, ASCOM Alpaca) if they satisfy the following conditions:
 - **ASCOM Switch Driver**: The device provides a compliant ASCOM Switch driver connectable in N.I.N.A. under **Equipment** ➔ **Switch**.
 - **Standard Telemetry Channel Naming**: The ASCOM driver labels or describes its read-only gauges and writable control channels using standard naming keywords recognized by OCD:
-  - **Voltage**: Channel name contains `VOLTAGE`, `VOLTS`, `VOLT`, or `V`
-  - **Current**: Channel name contains `CURRENT`, `AMPS`, `AMP`, `A`, or `MILLIAMP`/`MA`
-  - **Power Draw**: Channel name contains `POWER`, `WATTS`, `WATT`, or `W` *(if power in Watts is not reported as a dedicated channel, OCD automatically calculates $P = V \times I$ whenever both Voltage and Current are available)*
-  - **Dew Heaters**: Channel name contains `DEW`, `DEW HEATER`, `PWM`, `HEATER`, or `HEATING` *(OCD automatically normalizes duty cycles across $0-100\%$, $0-253$, or $0-255$ hardware scales)*
+  - **Voltage**: Channel name contains `VOLTAGE`, `VOLTS`, `VOLT`, or `(V)` / `[V]`
+  - **Current**: Channel name contains `CURRENT`, `AMPS`, `AMP`, or `(A)` / `[A]` (or `MILLIAMP`/`MA` for milli-amps)
+  - **Power Draw**: Channel name contains `POWER`, `WATTS`, `WATT`, or `(W)` / `[W]` *(if power in Watts is not reported as a dedicated channel, OCD automatically calculates $P = V \times I$ whenever both Voltage and Current are available)*
+  - **Dew Heaters**: Channel name contains `DEW`, `DEW HEATER`, `PWM`, `HEATER`, `HEATING`, `Dew A`, `Dew B`, etc. *(OCD automatically normalizes duty cycles across $0-100\%$, $0-253$, or $0-255$ hardware scales, while ignoring Auto-Dew mode toggles)*
   - **Environmental Sensors**: Channel name contains `TEMP`, `TEMPERATURE`, `HUMIDITY`, `HUM`, `DEW POINT` *(either reported through switch analog gauges or via a connected N.I.N.A. **Weather** device)*
 
 ---

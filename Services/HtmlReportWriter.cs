@@ -176,6 +176,9 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                     if (!string.IsNullOrWhiteSpace(eq.SwitchName) && eq.SwitchName != "Not Connected") {
                         sb.AppendLine($"          <tr><td><strong>Power Hub / Switch</strong></td><td>{eq.SwitchName}</td><td>Active Power & Telemetry</td></tr>");
                     }
+                    if (!string.IsNullOrWhiteSpace(eq.WeatherName) && eq.WeatherName != "Not Connected") {
+                        sb.AppendLine($"          <tr><td><strong>Weather Station</strong></td><td>{eq.WeatherName}</td><td>Environmental Sensors & Observing Conditions</td></tr>");
+                    }
                     sb.AppendLine("        </tbody>");
                     sb.AppendLine("      </table>");
                 }
@@ -199,6 +202,9 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                 sb.AppendLine($"          <tr><td><strong>Focuser</strong></td><td>{eq.FocuserName}</td><td>Thermal Slope: {session.ThermalFocusSlopeStepsPerDegree:F1} steps/°C</td></tr>");
                 if (!string.IsNullOrWhiteSpace(eq.SwitchName) && eq.SwitchName != "Not Connected") {
                     sb.AppendLine($"          <tr><td><strong>Power Hub / Switch</strong></td><td>{eq.SwitchName}</td><td>Active Power & Telemetry</td></tr>");
+                }
+                if (!string.IsNullOrWhiteSpace(eq.WeatherName) && eq.WeatherName != "Not Connected") {
+                    sb.AppendLine($"          <tr><td><strong>Weather Station</strong></td><td>{eq.WeatherName}</td><td>Environmental Sensors & Observing Conditions</td></tr>");
                 }
                 sb.AppendLine("        </tbody>");
                 sb.AppendLine("      </table>");
@@ -244,7 +250,7 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
             }
 
             // Environmental Diagnostics Card
-            if (session.WeatherSamples.Any()) {
+            if (session.HasEnvironmentalData) {
                 sb.AppendLine("    <div class=\"card\">");
                 sb.AppendLine("      <h2>🌡️ Environmental Diagnostics & Ambient Conditions</h2>");
                 sb.AppendLine("      <table>");
@@ -281,6 +287,16 @@ namespace NirZonshine.NINA.OvernightCaptureDiagnostics.Services {
                     sb.AppendLine("      </div>");
                 }
                 sb.AppendLine("    </div>");
+            } else if (session.HasPowerData) {
+                string envSvg = chartService.GenerateEnvironmentalSvg(session.WeatherSamples, session.SessionStart, session.SessionEnd);
+                if (!string.IsNullOrEmpty(envSvg)) {
+                    sb.AppendLine("    <div class=\"card\">");
+                    sb.AppendLine("      <h2>⚡ Power & Energy Profile</h2>");
+                    sb.AppendLine("      <div class=\"chart-container\">");
+                    sb.AppendLine(envSvg);
+                    sb.AppendLine("      </div>");
+                    sb.AppendLine("    </div>");
+                }
             }
 
             // HFR & Star Profile Chart Card
